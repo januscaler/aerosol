@@ -1,7 +1,11 @@
-name: Website — Docker Hub
+name: Website — Harbor
 
 # Tag builds are handled by release-tauri.yml (installers + VitePress + optional Docker).
-# This workflow rebuilds the image when website sources change on the default branch.
+# This workflow rebuilds the image when website sources change on the default branch and pushes it
+# to Harbor (docker.januscaler.com/januscaler/aerosol-website), where updock on hostinger1 deploys
+# each new :latest. The repo is public, so it stays on GitHub-hosted runners (free for public repos;
+# the org's self-hosted runner is for private repos) and pushes over HTTPS through docker.januscaler.com.
+# Needs the repo secrets HARBOR_USERNAME / HARBOR_PASSWORD with push rights on project `januscaler`.
 on:
   push:
     branches:
@@ -13,7 +17,8 @@ on:
   workflow_dispatch:
 
 env:
-  IMAGE_NAME: aerosol-website
+  REGISTRY: docker.januscaler.com
+  IMAGE_NAME: januscaler/aerosol-website
 
 jobs:
   docker:
@@ -37,17 +42,18 @@ jobs:
             --jq '{tag_name: .tag_name, html_url: .html_url, published_at: .published_at, assets: [.assets[] | {name, browser_download_url, size}]}' \
             > website/public/latest-release.json
 
-      - name: Docker Hub login
+      - name: Harbor login
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.HARBOR_USERNAME }}
+          password: ${{ secrets.HARBOR_PASSWORD }}
 
       - name: Image metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
